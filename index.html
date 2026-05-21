@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Forex Signals - RSI EMA SMA Fib 4% to 100% + 90.5%</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+    :root { --bg:#0d1117; --card:#161b22; --text:#c9d1d9; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; --purple:#bc8cff; --orange:#ff9800; }
+    body { font-family: Arial; background: var(--bg); color: var(--text); margin:0; padding:15px; }
+.container { max-width: 1400px; margin: 0 auto; }
+.card { background: var(--card); padding: 15px; border-radius: 8px; margin-bottom: 15px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.grid-6 { display: grid; grid-template-columns: repeat(6,1fr); gap: 10px; }
+    @media (max-width: 900px) {.grid,.grid-6 { grid-template-columns: 1fr; } }
+    select, button, input { padding: 8px; margin: 3px; background: #21262d; color: var(--text); border: 1px solid #30363d; border-radius: 6px; }
+    button { background: #238636; cursor: pointer; font-weight: bold; }
+    button:disabled { opacity: 0.5; }
+.signal-BUY { color: var(--green); font-weight: bold; font-size: 20px; }
+.signal-SELL { color: var(--red); font-weight: bold; font-size: 20px; }
+.signal-HOLD { color: var(--yellow); font-weight: bold; font-size: 20px; }
+.entry { color: var(--blue); font-weight: bold; }
+.sl { color: var(--red); font-weight: bold; }
+.tp { color: var(--green); font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    td, th { padding: 6px; border-bottom: 1px solid #30363d; text-align: left; }
+.chart-box { height: 300px; position: relative; }
+.flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.level-box { background: #21262d; padding: 10px; border-radius: 6px; margin: 5px 0; text-align: center; }
+.error { background: #da3633; padding: 10px; border-radius: 6px; margin: 10px 0; color: #fff; }
+.status { padding: 6px 10px; border-radius: 4px; font-size: 12px; }
+.status.online { background: var(--green); color: #000; }
+.status.offline { background: var(--orange); color: #000; }
+.status.stale { background: var(--yellow); color: #000; }
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>📈 Forex + Crypto + Metals: RSI + EMA + SMA + Fib 4% to 100%</h1>
+        <div class="flex" style="margin-bottom:10px;">
+            <span id="connStatus" class="status offline">Offline</span>
+            <span id="dataStatus"></span>
+        </div>
+        <div id="errorBox"></div>
+        <div class="flex">
+            <select id="pairSelect">
+                <optgroup label="Forex">
+                    <option value="EUR/USD">EUR/USD</option>
+                    <option value="GBP/USD">GBP/USD</option>
+                    <option value="USD/JPY">USD/JPY</option>
+                    <option value="AUD/USD">AUD/USD</option>
+                    <option value="USD/CAD">USD/CAD</option>
+                    <option value="NZD/USD">NZD/USD</option>
+                    <option value="USD/CHF">USD/CHF</option>
+                </optgroup>
+                <optgroup label="Metals">
+                    <option value="XAU/USD">XAU/USD - Gold</option>
+                    <option value="XAG/USD">XAG/USD - Silver</option>
+                </optgroup>
+                <optgroup label="Crypto">
+                    <option value="BTC/USD">BTC/USD</option>
+                    <option value="ETH/USD">ETH/USD</option>
+                    <option value="SOL/USD">SOL/USD</option>
+                    <option value="XRP/USD">XRP/USD</option>
+                </optgroup>
+            </select>
+            <select id="interval">
+                <option value="1min">1m</option>
+                <option value="5min" selected>5m</option>
+                <option value="15min">15m</option>
+                <option value="1h">1h</option>
+                <option value="4h">4h</option>
+            </select>
+            <button onclick="loadChart()">Load</button>
+            <button onclick="toggleLive()" id="liveBtn">▶ Start Live</button>
+            <span>Signal: <span id="mainSignal" class="signal-HOLD">LOADING...</span></span>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>🎯 Trade Setup - Entry / Stop Loss / Take Profits</h3>
+        <div class="grid-6">
+            <div class="level-box">ENTRY<br><span class="entry" id="entryLevel">-</span></div>
+            <div class="level-box">STOP LOSS<br><span class="sl" id="slLevel">-</span></div>
+            <div class="level-box">TAKE PROFIT 1<br><span class="tp" id="tp1Level">-</span></div>
+            <div class="level-box">TAKE PROFIT 2<br><span class="tp" id="tp2Level">-</span></div>
+            <div class="level-box">TAKE PROFIT 3<br><span class="tp" id="tp3Level">-</span></div>
+            <div class="level-box">TP4 Swing<br><span class="tp" id="tp4Level">-</span></div>
+        </div>
+        <div style="text-align:center; margin-top:10px;">
+            Risk $: <input type="number" id="riskAmount" value="100" style="width:80px;" onchange="updateRisk()"> |
+            R:R to TP1: <span id="rrRatio">-</span> |
+            Lot Size: <span id="lotSize">-</span>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>1. Price + EMA20/50 + Entry/SL/TP</h3>
+            <div class="chart-box"><canvas id="priceChart"></canvas></div>
+        </div>
+        <div class="card">
+            <h3>2. RSI(14) Oscillator</h3>
+            <div class="chart-box"><canvas id="rsiChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>3. Overlay: SMA50 + EMA20/50 + Fib 4% to 100% + 90.5%</h3>
+        <div class="chart-box"><canvas id="overlayChart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Fibonacci Retracement Levels</h3>
+        <table>
+            <tr><th>Level</th><th>Price</th><th>Level</th><th>Price</th><th>Level</th><th>Price</th></tr>
+            <tr><td>4%</td><td id="indFib4">-</td><td>61.8%</td><td id="indFib618">-</td><td>Price</td><td id="indPrice">-</td></tr>
+            <tr><td>23.6%</td><td id="indFib236">-</td><td>78.6%</td><td id="indFib786">-</td><td>RSI</td><td id="indRSI">-</td></tr>
+            <tr><td>38.2%</td><td id="indFib382">-</td><td>90.5%</td><td id="indFib905">-</td><td>ATR</td><td id="indATR">-</td></tr>
+            <tr><td>50%</td><td id="indFib50">-</td><td>100% - Swing Low</td><td id="indFib100">-</td><td>EMA20</td><td id="indEMA20">-</td></tr>
+            <tr><td>EMA50</td><td id="indEMA50">-</td><td>SMA50</td><td id="indSMA50">-</td><td>Swing High</td><td id="indHigh">-</td></tr>
+        </table>
+    </div>
+</div>
+
+<script>
+const API_KEY = 'acfe03adf42a42ecadef2812cec4e87f';
+const CACHE_KEY = 'forexSignalsCache';
+const CACHE_TIME_KEY = 'forexSignalsCacheTime';
+const CACHE_TTL = 30 * 1000;
+const API_POLL_INTERVAL = 10000; // API only called every 10s to avoid rate limit
+const UI_REFRESH_INTERVAL = 1; // UI redraw every 1ms when live
+
+let liveTimer = null;
+let apiTimer = null;
+let priceChart, rsiChart, overlayChart;
+let currentData = {};
+let lastFetchedData = null;
+
+function updateConnectionStatus() {
+    const statusEl = document.getElementById('connStatus');
+    const dataStatusEl = document.getElementById('dataStatus');
+    if (navigator.onLine) {
+        statusEl.textContent = 'Online';
+        statusEl.className = 'status online';
+    } else {
+        statusEl.textContent = 'Offline';
+        statusEl.className = 'status offline';
+        dataStatusEl.textContent = 'Showing cached data';
+    }
+}
+
+window.addEventListener('online', () => {
+    updateConnectionStatus();
+    if (liveTimer) fetchData(true);
+});
+window.addEventListener('offline', updateConnectionStatus);
+
+function saveCache(data, symbol, interval) {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({data, symbol, interval}));
+    localStorage.setItem(CACHE_TIME_KEY, Date.now().toString());
+}
+
+function loadCache() {
+    const cached = localStorage.getItem(CACHE_KEY);
+    const cacheTime = localStorage.getItem(CACHE_TIME_KEY);
+    if (!cached ||!cacheTime) return null;
+    const age = Date.now() - parseInt(cacheTime);
+    return {...JSON.parse(cached), isStale: age > CACHE_TTL };
+}
+
+function showError(msg) {
+    document.getElementById('errorBox').innerHTML = `<div class="error">Error: ${msg}</div>`;
+}
+
+async function fetchData(silent = false) {
+    let symbol = document.getElementById('pairSelect').value;
+    let interval = document.getElementById('interval').value;
+
+    try {
+        if (!navigator.onLine) return;
+
+        const url = `https://api.twelvedata.com/time_series?symbol=${symbol}&interval=${interval}&outputsize=100&apikey=${API_KEY}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('API request failed: ' + res.status);
+        const data = await res.json();
+
+        if (data.status === 'error') throw new Error(data.message);
+        if (!data.values || data.values.length === 0) throw new Error('No data for ' + symbol);
+
+        lastFetchedData = data;
+        saveCache(data, symbol, interval);
+        renderData(data, false);
+
+    } catch(e) {
+        const cached = loadCache();
+        if (cached && cached.symbol === symbol && cached.interval === interval) {
+            lastFetchedData = cached.data;
+            renderData(cached.data, true);
+        } else {
+            if (!silent) showError(e.message);
+        }
+    }
+    updateConnectionStatus();
+}
+
+async function loadChart(silent = false) {
+    if (!silent) document.getElementById('errorBox').innerHTML = '';
+    await fetchData(silent);
+}
+
+function renderData(data, isCached) {
+    const klines = data.values.reverse();
+    const closes = klines.map(k => parseFloat(k.close));
+    const highs = klines.map(k => parseFloat(k.high));
+    const lows = klines.map(k => parseFloat(k.low));
+
+    // WAT time: Africa/Lagos = UTC+1
+    const times = klines.map(k => new Date(k.datetime).toLocaleTimeString('en-GB', {
+        timeZone: 'Africa/Lagos',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+    }));
+
+    const rsi = calcRSIArray(closes,14);
+    const ema20 = calcEMAArray(closes,20);
+    const ema50 = calcEMAArray(closes,50);
+    const sma50 = calcSMAArray(closes,50);
+    const atr = calcATRArray(highs,lows,closes,14);
+    const recentHigh = Math.max(...highs.slice(-20));
+    const recentLow = Math.min(...lows.slice(-20));
+    const fib = calcFibCustom(recentHigh, recentLow);
+
+    const price = closes[closes.length-1];
+    const lastRSI = rsi[rsi.length-1];
+    const lastEMA20 = ema20[ema20.length-1];
+    const lastEMA50 = ema50[ema50.length-1];
+    const lastSMA50 = sma50[sma50.length-1];
+    const lastATR = atr[atr.length-1];
+
+    let signal = 'HOLD';
+    let entry=price, sl=0, tp1=0, tp2=0, tp3=0, tp4=0;
+
+    if(lastRSI<30 && lastEMA20>lastEMA50 && price>fib['61.8']) {
+        signal='STRONG BUY';
+        entry=price; sl=recentLow - lastATR;
+        tp1=fib['38.2']; tp2=fib['23.6']; tp3=fib['4']; tp4=recentHigh;
+    } else if(lastRSI<35 && lastEMA20>lastEMA50) {
+        signal='BUY';
+        entry=lastEMA20; sl=lastEMA50 - lastATR;
+        tp1=fib['50']; tp2=fib['38.2']; tp3=fib['23.6']; tp4=recentHigh;
+    } else if(lastRSI>70 && lastEMA20<lastEMA50 && price<fib['38.2']) {
+        signal='STRONG SELL';
+        entry=price; sl=recentHigh + lastATR;
+        tp1=fib['61.8']; tp2=fib['78.6']; tp3=fib['90.5']; tp4=fib['100'];
+    } else if(lastRSI>65 && lastEMA20<lastEMA50) {
+        signal='SELL';
+        entry=lastEMA20; sl=lastEMA50 + lastATR;
+        tp1=fib['50']; tp2=fib['61.8']; tp3=fib['78.6']; tp4=fib['100'];
+    }
+
+    currentData = {entry, sl, tp1, tp2, tp3, tp4, price, symbol: document.getElementById('pairSelect').value};
+
+    const dec = currentData.symbol.includes('JPY')? 3 : 5;
+    document.getElementById('indPrice').textContent = price.toFixed(dec);
+    document.getElementById('indRSI').textContent = lastRSI.toFixed(1);
+    document.getElementById('indEMA20').textContent = lastEMA20.toFixed(dec);
+    document.getElementById('indEMA50').textContent = lastEMA50.toFixed(dec);
+    document.getElementById('indSMA50').textContent = lastSMA50.toFixed(dec);
+    document.getElementById('indATR').textContent = lastATR.toFixed(dec);
+    document.getElementById('indHigh').textContent = recentHigh.toFixed(dec);
+    document.getElementById('indFib4').textContent = fib['4'].toFixed(dec);
+    document.getElementById('indFib236').textContent = fib['23.6'].toFixed(dec);
+    document.getElementById('indFib382').textContent = fib['38.2'].toFixed(dec);
+    document.getElementById('indFib50').textContent = fib['50'].toFixed(dec);
+    document.getElementById('indFib618').textContent = fib['61.8'].toFixed(dec);
+    document.getElementById('indFib786').textContent = fib['78.6'].toFixed(dec);
+    document.getElementById('indFib905').textContent = fib['90.5'].toFixed(dec);
+    document.getElementById('indFib100').textContent = fib['100'].toFixed(dec);
+
+    const sigEl = document.getElementById('mainSignal');
+    sigEl.textContent = signal + (isCached? ' [Cached]' : '');
+    sigEl.className = `signal-${signal.split(' ')[0]}`;
+
+    document.getElementById('entryLevel').textContent = entry.toFixed(dec);
+    document.getElementById('slLevel').textContent = sl.toFixed(dec);
+    document.getElementById('tp1Level').textContent = tp1.toFixed(dec);
+    document.getElementById('tp2Level').textContent = tp2.toFixed(dec);
+    document.getElementById('tp3Level').textContent = tp3.toFixed(dec);
+    document.getElementById('tp4Level').textContent = tp4.toFixed(dec);
+
+    updateRisk();
+
+    if(priceChart) priceChart.destroy();
+    priceChart = new Chart(document.getElementById('priceChart'), {
+        type: 'line',
+        data: { labels: times, datasets: [
+            { label: 'Price', data: closes, borderColor: '#58a6ff', borderWidth: 2, pointRadius: 0 },
+            { label: 'EMA20', data: ema20, borderColor: '#3fb950', borderWidth: 1, pointRadius: 0 },
+            { label: 'EMA50', data: ema50, borderColor: '#f85149', borderWidth: 1, pointRadius: 0 },
+            { label: 'Entry', data: Array(100).fill(entry), borderColor: '#58a6ff', borderDash:[5,5], pointRadius: 0 },
+            { label: 'SL', data: Array(100).fill(sl), borderColor: '#f85149', borderDash:[5,5], pointRadius: 0 },
+            { label: 'TP1', data: Array(100).fill(tp1), borderColor: '#3fb950', borderDash:[5,5], pointRadius: 0 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, animation: false, plugins:{legend:{labels:{color:'#c9d1d9'}}}, scales:{x:{ticks:{color:'#c9d1d9'}},y:{ticks:{color:'#c9d1d9'}}} }
+    });
+
+    if(rsiChart) rsiChart.destroy();
+    rsiChart = new Chart(document.getElementById('rsiChart'), {
+        type: 'line',
+        data: { labels: times, datasets: [
+            { label: 'RSI', data: rsi, borderColor: '#d29922', borderWidth: 2, pointRadius: 0 },
+            { label: '70', data: Array(100).fill(70), borderColor: '#f85149', borderDash:[5,5], pointRadius: 0 },
+            { label: '30', data: Array(100).fill(30), borderColor: '#3fb950', borderDash:[5,5], pointRadius: 0 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, animation: false, plugins:{legend:{labels:{color:'#c9d1d9'}}}, scales:{x:{ticks:{color:'#c9d1d9'}},y:{ticks:{color:'#c9d1d9'},min:0,max:100}} }
+    });
+
+    if(overlayChart) overlayChart.destroy();
+    overlayChart = new Chart(document.getElementById('overlayChart'), {
+        type: 'line',
+        data: { labels: times, datasets: [
+            { label: 'Price', data: closes, borderColor: '#58a6ff', borderWidth: 2, pointRadius: 0 },
+            { label: 'SMA50', data: sma50, borderColor: '#bc8cff', borderWidth: 2, pointRadius: 0 },
+            { label: 'EMA20', data: ema20, borderColor: '#3fb950', borderWidth: 1, pointRadius: 0 },
+            { label: 'EMA50', data: ema50, borderColor: '#f85149', borderWidth: 1, pointRadius: 0 },
+            { label: 'Fib 4%', data: Array(100).fill(fib['4']), borderColor: '#3fb950', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 23.6%', data: Array(100).fill(fib['23.6']), borderColor: '#d29922', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 38.2%', data: Array(100).fill(fib['38.2']), borderColor: '#d29922', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 50%', data: Array(100).fill(fib['50']), borderColor: '#d29922', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 61.8%', data: Array(100).fill(fib['61.8']), borderColor: '#d29922', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 78.6%', data: Array(100).fill(fib['78.6']), borderColor: '#d29922', borderDash:[3,3], pointRadius: 0 },
+            { label: 'Fib 90.5%', data: Array(100).fill(fib['90.5']), borderColor: '#f85149', borderDash:[3,3], pointRadius: 0 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, animation: false, plugins:{legend:{labels:{color:'#c9d1d9'}}}, scales:{x:{ticks:{color:'#c9d1d9'}},y:{ticks:{color:'#c9d1d9'}}} }
+    });
+}
+
+function updateRisk() {
+    if(!currentData.entry) return;
+    const risk = Math.abs(currentData.entry - currentData.sl);
+    const reward = Math.abs(currentData.tp1 - currentData.entry);
+    const rr = risk>0?(reward/risk).toFixed(2):'-';
+    document.getElementById('rrRatio').textContent = `1:${rr}`;
+    const riskUSD = parseFloat(document.getElementById('riskAmount').value);
+
+    let pipValue = 10;
+    if(currentData.symbol.includes('JPY')) pipValue = 9.2;
+    if(currentData.symbol.includes('XAU')) pipValue = 1;
+    if(currentData.symbol.includes('BTC')||currentData.symbol.includes('ETH')) pipValue = 1;
+    const pipRisk = risk * (currentData.symbol.includes('JPY')? 100 : 10000);
+    const lotSize = risk>0?(riskUSD/(pipRisk*pipValue)).toFixed(2):'-';
+    document.getElementById('lotSize').textContent = lotSize + ' lots';
+}
+
+function calcRSIArray(closes,period){
+    let rsi=[...Array(period-1).fill(null)];
+    for(let i=period;i<=closes.length;i++){
+        let gains=0,losses=0;
+        for(let j=i-period+1;j<=i;j++){
+            let diff=closes[j]-closes[j-1];
+            if(diff>=0)gains+=diff;else losses-=diff;
+        }
+        let avgGain=gains/period,avgLoss=losses/period;
+        rsi.push(avgLoss===0?100:100-(100/(1+avgGain/avgLoss)));
+    }
+    return rsi;
+}
+function calcEMAArray(data,period){
+    let k=2/(period+1),ema=[data.slice(0,period).reduce((a,b)=>a+b)/period];
+    for(let i=period;i<data.length;i++)ema.push(data[i]*k+ema[ema.length-1]*(1-k));
+    return Array(period-1).fill(null).concat(ema);
+}
+function calcSMAArray(data,period){
+    return data.map((_,i)=> i<period-1?null:data.slice(i-period+1,i+1).reduce((a,b)=>a+b)/period);
+}
+function calcATRArray(highs,lows,closes,period){
+    let tr=[];for(let i=1;i<closes.length;i++)tr.push(Math.max(highs[i]-lows[i],Math.abs(highs[i]-closes[i-1]),Math.abs(lows[i]-closes[i-1])));
+    let atr=[tr.slice(0,period).reduce((a,b)=>a+b)/period];
+    for(let i=period;i<tr.length;i++)atr.push((atr[atr.length-1]*(period-1)+tr[i])/period);
+    return Array(period).fill(null).concat(atr);
+}
+function calcFibCustom(h,l){
+    let d=h-l;
+    return {
+        '4':h-0.04*d,
+        '23.6':h-0.236*d,
+        '38.2':h-0.382*d,
+        '50':h-0.5*d,
+        '61.8':h-0.618*d,
+        '78.6':h-0.786*d,
+        '90.5':h-0.905*d,
+        '100':l
+    };
+}
+
+function toggleLive(){
+    if(liveTimer){
+        clearInterval(liveTimer);
+        clearInterval(apiTimer);
+        liveTimer=null;
+        apiTimer=null;
+        document.getElementById('liveBtn').textContent='▶ Start Live';
+    } else {
+        fetchData();
+        // API fetch every 10s
+        apiTimer=setInterval(fetchData, API_POLL_INTERVAL);
+        // UI redraw every 1ms using last fetched data
+        liveTimer=setInterval(() => {
+            if (lastFetchedData) renderData(lastFetchedData, false);
+        }, UI_REFRESH_INTERVAL);
+        document.getElementById('liveBtn').textContent='⏸ Stop Live';
+    }
+}
+
+window.onload = function() {
+    updateConnectionStatus();
+    const cached = loadCache();
+    if (cached) {
+        lastFetchedData = cached.data;
+        renderData(cached.data, true);
+    }
+    if (navigator.onLine) fetchData();
+};
+</script>
+</body>
+</html>
